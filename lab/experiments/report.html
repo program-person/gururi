@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gururi Route Lab 実験レポート (v0)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-soft: #162033;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --border: #334155;
+      --overall: #38bdf8;
+      --cov: #34d399;
+      --qual: #f59e0b;
+      --div: #a78bfa;
+      --speed: #fb7185;
+      --good: #34d399;
+      --warn: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px 64px;
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .container { max-width: 1220px; margin: 0 auto; }
+    header {
+      margin-bottom: 28px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0 0 8px; font-size: 1.85rem; letter-spacing: 0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.94rem; margin: 0; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .badge {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      color: var(--text);
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card-label { font-size: 0.8rem; color: var(--muted); }
+    .card-value { font-size: 1.72rem; font-weight: 700; margin: 4px 0; }
+    .card-note { font-size: 0.8rem; color: var(--muted); }
+    .c-overall { color: var(--overall); }
+    .c-cov { color: var(--cov); }
+    .c-qual { color: var(--qual); }
+    .c-div { color: var(--div); }
+    .c-speed { color: var(--speed); }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin-bottom: 24px;
+    }
+    h2 { margin: 0 0 14px; font-size: 1.15rem; }
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 860px) { .chart-grid { grid-template-columns: 1fr; } }
+    .chart-box {
+      background: var(--panel-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .chart-title { font-size: 0.9rem; font-weight: 600; margin-bottom: 8px; }
+    svg { width: 100%; height: auto; display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td {
+      padding: 9px 7px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+    td.num, th.num { text-align: right; white-space: nowrap; }
+    tr.highlight { background: rgba(56, 189, 248, 0.08); }
+    .best { color: var(--good); font-weight: 700; }
+    .warn { color: var(--warn); font-weight: 700; }
+    .pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+    .pill-pass { background: rgba(52, 211, 153, 0.16); color: var(--good); }
+    .pill-fail { background: rgba(251, 113, 133, 0.18); color: var(--warn); }
+    .pill-ref { background: rgba(148, 163, 184, 0.16); color: var(--muted); }
+    code {
+      background: #0b1220;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 0.81rem;
+    }
+    .timeline { display: grid; gap: 12px; }
+    .step {
+      background: var(--panel-soft);
+      border-left: 4px solid var(--overall);
+      padding: 12px 14px;
+      border-radius: 6px;
+    }
+    .step-head { font-weight: 700; margin-bottom: 6px; }
+    .step ul { margin: 4px 0 0 18px; padding: 0; }
+    .step li { margin-bottom: 4px; }
+    .step p { margin: 4px 0; }
+    footer { color: var(--muted); font-size: 0.82rem; margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>gururi Route Architecture Lab 実験レポート（v0）</h1>
+      <p class="subtitle">正本：<code>lab/experiments/EXPERIMENT_LOG.md</code> ／ 大阪近郊区間グラフ（377駅・390エッジ・23分岐駅）・汎用探索アルゴリズム比較</p>
+      <div class="badges">
+        <span class="badge">担当 AI：Antigravity (Gemini)</span>
+        <span class="badge">評価：Benchmark v1（5 スプリット・65 クエリ）</span>
+        <span class="badge">公平ルール：v1 以降は駅ID・路線ID・定型ループのハードコード禁止（リラベル不変性検査）</span>
+      </div>
+    </header>
+
+    <div class="cards">
+      <div class="card"><div class="card-label">総合スコア（Overall）</div><div class="card-value c-overall">60.39点</div><div class="card-note">v0 <code>baseline_v0</code> (参考) [GATE FAIL]</div></div>
+<div class="card"><div class="card-label">カバレッジ（Coverage）</div><div class="card-value c-cov">85.08点</div><div class="card-note">v0 <code>baseline_v0</code> (参考) [GATE FAIL]</div></div>
+<div class="card"><div class="card-label">ルート品質（Quality）</div><div class="card-value c-qual">62.72点</div><div class="card-note">v0 <code>baseline_v0</code> (参考) [GATE FAIL]</div></div>
+<div class="card"><div class="card-label">集合多様性（Diversity）</div><div class="card-value c-div">38.25点</div><div class="card-note">v0 <code>baseline_v0</code> (参考) [GATE FAIL]</div></div>
+<div class="card"><div class="card-label">応答速度（p95）</div><div class="card-value c-speed">588.7ms</div><div class="card-note">v0 <code>baseline_v0</code> (参考) [GATE FAIL]</div></div>
+    </div>
+
+    <section>
+      <h2>スコア推移グラフ（0〜100 点）</h2>
+      <div class="chart-grid">
+        <div class="chart-box">
+          <div class="chart-title">総合・4軸推移：Overall（水）／ Coverage（緑）／ Quality（橙）／ Diversity（紫）／ Speed（桃）</div>
+          <svg id="chart-main" viewBox="0 0 520 230"></svg>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">スプリット別 Quality 推移：free_core（水）／ end_short（緑）／ end_wide（橙）／ by_fare（紫）／ branch_edge（桃）</div>
+          <svg id="chart-splits" viewBox="0 0 520 230"></svg>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Benchmark v1 全実験スコア比較表</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Ver</th>
+              <th>探索器名</th>
+              <th>ゲート</th>
+              <th>担当 AI</th>
+              <th class="num">Overall</th>
+              <th class="num">Coverage</th>
+              <th class="num">Quality</th>
+              <th class="num">Diversity</th>
+              <th class="num">Speed</th>
+              <th class="num">p95 (ms)</th>
+              <th class="num">0件数</th>
+            </tr>
+          </thead>
+          <tbody id="score-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>スプリット別内訳（Quality / Coverage / 0件数）</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr id="split-thead-row">
+              <th>Ver</th>
+              <th>探索器名</th>
+            </tr>
+          </thead>
+          <tbody id="split-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>最新実行の代表ルートサンプル（各スプリット先頭クエリ）</h2>
+      <p class="subtitle" style="margin-bottom:10px;">対象：<code>baseline_v0</code>（最新実行）</p><div style="overflow-x:auto;"><table><thead><tr><th>ID</th><th>スプリット</th><th>条件</th><th class="num">件数</th><th>Top-1 ルート概要</th></tr></thead><tbody><tr><td><code>free_01</code></td><td>自由探索（ループ網内）</td><td>大阪発・標準8h</td><td class="num">5件</td><td>大阪 → 福島 ｜ <strong>237.7km</strong> / 426.0分 / 116駅 / 8路線 (<code>A, F, H, O, Q, R, T, U</code>) / 9レッグ / 運賃 150円</td></tr><tr><td><code>short_01</code></td><td>終着指定（近〜中距離）</td><td>大阪→新大阪（隣駅・8h）</td><td class="num">1件</td><td>大阪 → 新大阪 ｜ <strong>30.0km</strong> / 40.0分 / 17駅 / 3路線 (<code>A, F, H</code>) / 3レッグ / 運賃 180円</td></tr><tr><td><code>wide_01</code></td><td>終着指定（広域・異エリア）</td><td>大阪→京都（8h）</td><td class="num">5件</td><td>大阪 → 京都 ｜ <strong>307.7km</strong> / 477.0分 / 103駅 / 8路線 (<code>A, B, C, F, H, O, Q, V</code>) / 10レッグ / 運賃 580円</td></tr><tr><td><code>fare_01</code></td><td>運賃指定（by-fare）</td><td>大阪発・150円以内</td><td class="num">5件</td><td>大阪 → 天満 ｜ <strong>39.5km</strong> / 63.0分 / 28駅 / 5路線 (<code>A, F, H, O, Q</code>) / 6レッグ / 運賃 150円</td></tr><tr><td><code>edge_01</code></td><td>枝駅・境界ケース</td><td>網干発（姫路以西枝駅）・自由</td><td class="num">0件</td><td><span class="warn">0件（ルートなし）</span></td></tr></tbody></table></div>
+    </section>
+
+    <section>
+      <h2>実験タイムライン（仮説・結果・学び）</h2>
+      <div class="timeline">
+        <div class="step"><div class="step-head">v0：<code>baseline_v0</code>（現行本番 <code>backend/app/omawari.py</code>・参考基準）</div><ul><li><strong>構成</strong>：ウェイポイント（手書き2ペア）＋ゴールデンループ（手書き <code>GOLDEN_LOOP</code> / <code>KOBE_LOOP</code>）＋377駅上でのマルチアトラクター FSA ランダムウォーク（600試行）。<code>by_fare</code> のみ旧ランダムウォーク（<code>max_stations=60</code> 固定）。駅名・定型ループのハードコードありのため参考扱い。</li><li><strong>結果</strong>：Overall <strong>60.39</strong>（Coverage 85.08 / Quality 62.72 / Diversity 38.25 / Speed 50.72）、レイテンシ <code>p50=439.9ms</code> / <code>p95=588.7ms</code> / <code>mean=416.3ms</code>、0件クエリ <strong>7/65</strong>、<strong>ゲート FAIL（制約違反 5 件）</strong>。</li><li><code>eval_free_core</code>：Cov 96.0 / Qual 81.3 / Div 47.2 / 平均 212.3km・6.1路線 / 0件 0/15</li><li><code>eval_end_short</code>：Cov 90.7 / Qual 71.4 / Div 38.8 / 平均 172.2km・5.3路線 / 0件 0/15</li><li><code>eval_end_wide</code>：Cov 100.0 / Qual 71.5 / Div 56.8 / 平均 235.6km・6.7路線 / 0件 0/15</li><li><code>eval_by_fare</code>：Cov 100.0 / Qual 57.2 / Div 27.4 / 平均 <strong>94.7km</strong>・4.7路線 / 0件 0/10</li><li><code>eval_branch_edge</code>：Cov <strong>23.0</strong> / Qual <strong>14.2</strong> / Div <strong>7.0</strong> / 0件 <strong>7/10</strong></li><li><strong>学び（ベンチマークで炙り出された 4 大課題）</strong>：</li><li><strong>実在する再訪バグを検出（違反 5 件）</strong>：<code>short_01</code>（大阪→新大阪）で 4 ルートが終着駅 <code>ssin</code> を 2 回踏み、<code>short_08</code>（尼崎→大阪）で 1 ルートが出発駅 <code>amaz</code> を 2 回踏んでいた。<code>_random_walk_fsa</code> の <code>close_home()</code> や <code>RETURN</code> 遷移が <code>end</code> の再訪を許す作りになっているため、途中で <code>end</code> を通過した後に再帰着して JR 大回りルール違反を起こしている。</li><li><strong>枝駅発の自由探索が壊滅（7/10 件が 0 ルート）</strong>：出発駅に戻るループを前提としているため、網干・播州赤穂・福崎・亀岡・園部・りんくうタウン・和歌山市発の自由探索がすべて 0 件になる。枝を出て本線網で大回りして別駅で着地すれば合法ルートが多数存在する。</li><li><strong><code>by_fare</code> の品質・多様性が低い（Qual 57.2 / Div 27.4）</strong>：<code>max_stations=60</code> 固定の旧ランダムウォークのため、大阪発 150 円以内で Top-1 が 39.5km に留まった（実際は大阪→福島で 237km 以上乗れる）。</li><li><strong>応答速度と多様性の伸びしろが大きい</strong>：377 駅のまま 600 試行するため <code>p95=588.7ms</code> かかっており、Top-5 の多様性も <code>38.25</code> と低い。次数 2 駅（346駅）を縮約した <strong>23 分岐駅グラフ</strong> 上で汎用探索＋多様性選択（MMR / エッジ罰則付き再探索等）を組めば、ハードコード無しで全 5 軸を大幅に更新できる見込みが高い。</li></ul></div>
+      </div>
+    </section>
+
+    <footer>
+      自動生成：<code>python -m lab.report</code>（ソース：<code>lab/experiments/results.jsonl</code> + <code>lab/experiments/EXPERIMENT_LOG.md</code>）
+    </footer>
+  </div>
+
+  <script>
+    const RECORDS = [{"idx": 0, "ver": "v0", "name": "baseline_v0", "isBaseline": true, "gatePassed": false, "violations": 5, "agent": "Antigravity (Gemini)", "effort": "high", "prepareMs": 0.01, "overall": 60.39, "coverage": 85.08, "quality": 62.72, "diversity": 38.25, "speed": 50.72, "p95Ms": 588.66, "meanMs": 416.28, "zeroCount": 7, "splits": {"eval_free_core": {"coverage": 96.0, "quality": 81.31, "diversity": 47.22, "dist": 212.3, "lines": 6.07, "zero": 0}, "eval_end_short": {"coverage": 90.67, "quality": 71.37, "diversity": 38.77, "dist": 172.2, "lines": 5.27, "zero": 0}, "eval_end_wide": {"coverage": 100.0, "quality": 71.49, "diversity": 56.83, "dist": 235.6, "lines": 6.67, "zero": 0}, "eval_by_fare": {"coverage": 100.0, "quality": 57.22, "diversity": 27.39, "dist": 94.7, "lines": 4.7, "zero": 0}, "eval_branch_edge": {"coverage": 23.0, "quality": 14.18, "diversity": 6.98, "dist": 92.5, "lines": 3.33, "zero": 7}}}];
+    const SPLIT_ORDER = ["eval_free_core", "eval_end_short", "eval_end_wide", "eval_by_fare", "eval_branch_edge"];
+    const SPLIT_LABELS = {"eval_free_core": "自由探索（ループ網内）", "eval_end_short": "終着指定（近〜中距離）", "eval_end_wide": "終着指定（広域・異エリア）", "eval_by_fare": "運賃指定（by-fare）", "eval_branch_edge": "枝駅・境界ケース"};
+
+    function drawChart(svgId, series) {
+      const svg = document.getElementById(svgId);
+      const W = 520, H = 230;
+      const padL = 40, padR = 18, padT = 16, padB = 34;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const ns = "http://www.w3.org/2000/svg";
+      svg.innerHTML = "";
+
+      const el = (tag, attrs, text) => {
+        const n = document.createElementNS(ns, tag);
+        for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+        if (text !== undefined) n.textContent = text;
+        return n;
+      };
+
+      for (const yv of [0, 25, 50, 75, 100]) {
+        const y = padT + plotH * (1 - yv / 100);
+        svg.appendChild(el("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#334155", "stroke-width": 1, "stroke-dasharray": yv === 0 ? "" : "3,3" }));
+        svg.appendChild(el("text", { x: padL - 6, y: y + 4, fill: "#94a3b8", "font-size": 10, "text-anchor": "end" }, String(yv)));
+      }
+
+      if (!RECORDS.length) {
+        svg.appendChild(el("text", { x: W / 2, y: H / 2, fill: "#94a3b8", "font-size": 12, "text-anchor": "middle" }, "未計測"));
+        return;
+      }
+
+      const xOf = (i) => RECORDS.length === 1 ? padL + plotW / 2 : padL + (plotW * i) / (RECORDS.length - 1);
+      const yOf = (v) => padT + plotH * (1 - Math.max(0, Math.min(100, v)) / 100);
+
+      RECORDS.forEach((r, i) => {
+        const x = xOf(i);
+        svg.appendChild(el("text", { x, y: H - 12, fill: "#94a3b8", "font-size": 10, "text-anchor": "middle" }, r.ver));
+      });
+
+      for (const s of series) {
+        const pts = RECORDS.map((r, i) => `${xOf(i)},${yOf(s.get(r))}`).join(" ");
+        if (RECORDS.length > 1) {
+          svg.appendChild(el("polyline", { fill: "none", stroke: s.color, "stroke-width": s.width || 2.2, points: pts }));
+        }
+        RECORDS.forEach((r, i) => {
+          const v = s.get(r);
+          svg.appendChild(el("circle", { cx: xOf(i), cy: yOf(v), r: 4, fill: s.color }));
+        });
+      }
+    }
+
+    drawChart("chart-main", [
+      { color: "#38bdf8", width: 2.8, get: r => r.overall },
+      { color: "#34d399", get: r => r.coverage },
+      { color: "#f59e0b", get: r => r.quality },
+      { color: "#a78bfa", get: r => r.diversity },
+      { color: "#fb7185", get: r => r.speed },
+    ]);
+
+    drawChart("chart-splits", [
+      { color: "#38bdf8", get: r => r.splits.eval_free_core.quality },
+      { color: "#34d399", get: r => r.splits.eval_end_short.quality },
+      { color: "#f59e0b", get: r => r.splits.eval_end_wide.quality },
+      { color: "#a78bfa", get: r => r.splits.eval_by_fare.quality },
+      { color: "#fb7185", get: r => r.splits.eval_branch_edge.quality },
+    ]);
+
+    const tbody = document.getElementById("score-tbody");
+    if (!RECORDS.length) {
+      tbody.innerHTML = '<tr><td colspan="11" style="color:#94a3b8;">まだ実験記録がありません</td></tr>';
+    } else {
+      const bestOverall = Math.max(...RECORDS.map(r => r.overall));
+      const bestP95 = Math.min(...RECORDS.map(r => r.p95Ms));
+      RECORDS.forEach((r) => {
+        const tr = document.createElement("tr");
+        if (r.overall === bestOverall && r.gatePassed) tr.className = "highlight";
+        const gatePill = r.gatePassed
+          ? '<span class="pill pill-pass">PASS</span>'
+          : `<span class="pill pill-fail">FAIL (${r.violations})</span>`;
+        const refPill = r.isBaseline ? ' <span class="pill pill-ref">参考</span>' : "";
+        tr.innerHTML = `
+          <td><strong>${r.ver}</strong></td>
+          <td><code>${r.name}</code>${refPill}</td>
+          <td>${gatePill}</td>
+          <td>${r.agent} (${r.effort})</td>
+          <td class="num ${r.overall === bestOverall ? 'best' : ''}">${r.overall.toFixed(2)}</td>
+          <td class="num">${r.coverage.toFixed(2)}</td>
+          <td class="num">${r.quality.toFixed(2)}</td>
+          <td class="num">${r.diversity.toFixed(2)}</td>
+          <td class="num">${r.speed.toFixed(2)}</td>
+          <td class="num ${r.p95Ms === bestP95 ? 'best' : ''}">${r.p95Ms.toFixed(1)}</td>
+          <td class="num ${r.zeroCount > 0 ? 'warn' : ''}">${r.zeroCount}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    const splitHead = document.getElementById("split-thead-row");
+    for (const sp of SPLIT_ORDER) {
+      const th = document.createElement("th");
+      th.className = "num";
+      th.textContent = SPLIT_LABELS[sp] || sp;
+      splitHead.appendChild(th);
+    }
+    const splitBody = document.getElementById("split-tbody");
+    if (!RECORDS.length) {
+      splitBody.innerHTML = '<tr><td colspan="7" style="color:#94a3b8;">まだ実験記録がありません</td></tr>';
+    } else {
+      RECORDS.forEach((r) => {
+        const tr = document.createElement("tr");
+        let cols = `<td><strong>${r.ver}</strong></td><td><code>${r.name}</code></td>`;
+        for (const sp of SPLIT_ORDER) {
+          const cell = r.splits[sp];
+          const zeroHtml = cell.zero > 0 ? ` <span class="warn">(0件:${cell.zero})</span>` : "";
+          cols += `<td class="num">Q:${cell.quality.toFixed(1)} / C:${cell.coverage.toFixed(0)} / D:${cell.diversity.toFixed(1)}${zeroHtml}</td>`;
+        }
+        tr.innerHTML = cols;
+        splitBody.appendChild(tr);
+      });
+    }
+  </script>
+</body>
+</html>
