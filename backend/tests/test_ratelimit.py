@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 import app.config as app_config
 import app.main as app_main
+import app.ratelimit as ratelimit
 from app.ratelimit import SlidingWindowRateLimiter
 
 
@@ -41,6 +42,15 @@ def test_reset_clears_state() -> None:
     assert limiter.allow("ip1", 1, 60.0, now=100.0) is True
 
 
+def test_new_keys_are_rejected_at_tracking_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ratelimit, "MAX_TRACKED_KEYS", 2)
+    limiter = SlidingWindowRateLimiter()
+    assert limiter.allow("ip1", 1, 60.0, now=100.0) is True
+    assert limiter.allow("ip2", 1, 60.0, now=100.0) is True
+    assert limiter.allow("ip3", 1, 60.0, now=100.0) is False
+    assert len(limiter._hits) == 2
+
+
 # ------------------------------------------------------------------
 # ミドルウェア結合（TestClient 経由）
 # ------------------------------------------------------------------
@@ -75,7 +85,7 @@ def test_rate_limit_can_be_disabled(
         assert client.get("/omawari", params=params).status_code == 200
 
 
-def test_x_forwarded_for_first_hop_is_key(
+def test_x_forwarded_for_is_ignored_by_default(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(app_config.settings, "rate_limit_max_requests", 1)
@@ -83,6 +93,18 @@ def test_x_forwarded_for_first_hop_is_key(
     h1 = {"X-Forwarded-For": "203.0.113.1, 10.0.0.1"}
     h2 = {"X-Forwarded-For": "203.0.113.2, 10.0.0.1"}
     assert client.get("/omawari", params=params, headers=h1).status_code == 200
+    # ヘッダーを書き換えても接続元キーは変わらない
+    assert client.get("/omawari", params=params, headers=h2).status_code == 429
+
+
+def test_trusted_x_real_ip_is_used_when_enabled(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(app_config.settings, "rate_limit_max_requests", 1)
+    monkeypatch.setattr(app_config.settings, "trust_proxy_headers", True)
+    params = {"startStationId": "A", "numResults": 1, "maxStations": 5}
+    h1 = {"X-Real-IP": "203.0.113.1"}
+    h2 = {"X-Real-IP": "203.0.113.2"}
+    assert client.get("/omawari", params=params, headers=h1).status_code == 200
     assert client.get("/omawari", params=params, headers=h1).status_code == 429
-    # 別クライアントIPは独立してカウントされる
     assert client.get("/omawari", params=params, headers=h2).status_code == 200

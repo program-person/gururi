@@ -226,6 +226,7 @@ function SearchPage() {
         <div>
           <label className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">出発駅</label>
           <StationSearch
+            key={startStation?.id ?? "no-start-station"}
             stations={stations}
             value={startStation}
             onChange={(s) => patch({ startStation: s })}
@@ -238,6 +239,7 @@ function SearchPage() {
           <div>
             <label className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">到着駅</label>
             <StationSearch
+              key={endStation?.id ?? "no-end-station"}
               stations={stations.filter((s) => s.id !== startStation?.id)}
               value={endStation}
               onChange={(s) => patch({ endStation: s })}

@@ -1,4 +1,6 @@
 """transit.py キャッシュの上限（無限成長防止）のテスト。"""
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from app import transit
@@ -55,3 +57,15 @@ def test_cache_hit_within_ttl(monkeypatch: pytest.MonkeyPatch) -> None:
     transit.plan("x", "y", "10:00")
     transit.plan("x", "y", "10:00")
     assert calls["n"] == 1
+
+
+def test_cache_remains_bounded_under_concurrent_writes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(transit, "MAX_CACHE_ENTRIES", 8)
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(
+            pool.map(lambda i: transit.plan(f"from{i}", "to", "10:00"), range(100))
+        )
+    assert all(result is not None for result in results)
+    assert len(transit._cache) <= 8

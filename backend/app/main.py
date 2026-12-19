@@ -1,5 +1,6 @@
 ﻿from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from ipaddress import ip_address
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -27,9 +28,6 @@ from app.ratelimit import SlidingWindowRateLimiter
 from app.routing import shortest_route
 from app.timetable import TransitMap, build_timetable, load_transit_map, split_legs
 
-# /timetable の path 上限。ゴールデンループは maxStations を超える長さになるため、
-# グラフの総駅数を上限とする（同一駅は再訪しないので、これ以上長い経路は存在しない）
-MAX_TIMETABLE_PATH_SEGMENTS = 400
 # 外部 transit API への負荷はレッグ数（＝API呼び出し回数）で決まる。
 # 実測では最長のゴールデンループでも17レッグ
 MAX_TIMETABLE_LEGS = 40
@@ -79,12 +77,14 @@ rate_limiter = SlidingWindowRateLimiter()
 
 
 def _client_key(request: Request) -> str:
-    # Railway 等のリバースプロキシ配下では接続元がプロキシIPになるため
-    # X-Forwarded-For の先頭（実クライアント）を優先する。直接公開時は
-    # 偽装可能だが、悪用しても「自分のキーを分散できる」だけなので許容
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    # クライアント指定の X-Forwarded-For は偽装できるため使用しない。
+    # 信頼済みプロキシが X-Real-IP を必ず上書きする環境だけ、設定で明示的に信用する。
+    if settings.trust_proxy_headers:
+        real_ip = request.headers.get("x-real-ip", "").strip()
+        try:
+            return str(ip_address(real_ip))
+        except ValueError:
+            pass
     return request.client.host if request.client else "unknown"
 
 
@@ -213,15 +213,11 @@ def _validate_timetable_path(rail: RailState, path: list[PathSegment]) -> None:
     （こちらの UA で好きな検索を打たせる）に使えてしまうため、
     連続する駅が指定路線の実エッジで結ばれていることまで確認する。
     """
-    if len(path) < 2:
-        raise HTTPException(status_code=400, detail="path must contain at least 2 stations")
-    if len(path) > MAX_TIMETABLE_PATH_SEGMENTS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"path too long (max {MAX_TIMETABLE_PATH_SEGMENTS} segments)",
-        )
     for seg in path:
         _check_station(rail, seg.station_id, "Station")
+    station_ids = [seg.station_id for seg in path]
+    if len(station_ids) != len(set(station_ids)):
+        raise HTTPException(status_code=400, detail="path must not revisit a station")
     for prev, seg in zip(path, path[1:]):
         edge_exists = any(
             neighbor_id == seg.station_id and line_id == seg.line_id

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.timetable as tt
+import app.main as app_main
 
 
 @pytest.fixture(autouse=True)
@@ -51,24 +52,39 @@ def test_timetable_rejects_too_long_path(client: TestClient) -> None:
     for i in range(400):
         pairs.append(("B" if i % 2 == 0 else "A", "L1"))
     r = client.post("/timetable", json=_timetable_body(pairs))
-    assert r.status_code == 400
-    assert "too long" in r.json()["detail"]
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["type"] == "too_long"
 
 
-def test_timetable_rejects_too_many_legs(client: TestClient) -> None:
+def test_timetable_rejects_too_many_legs(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """駅数が上限内でも、レッグ数（=外部API呼び出し回数）が多すぎれば弾く。"""
-    # A -L2- C -L1- B -L1- A を繰り返すと、1周あたり2レッグ増える
-    pairs: list[tuple[str, str]] = [("A", "")]
-    for _ in range(21):
-        pairs += [("C", "L2"), ("B", "L1"), ("A", "L1")]
-    r = client.post("/timetable", json=_timetable_body(pairs))
+    monkeypatch.setattr(
+        app_main,
+        "split_legs",
+        lambda _path: [object()] * (app_main.MAX_TIMETABLE_LEGS + 1),
+    )
+    r = client.post(
+        "/timetable",
+        json=_timetable_body([("A", ""), ("B", "L1"), ("C", "L1")]),
+    )
     assert r.status_code == 400
     assert "too many legs" in r.json()["detail"]
 
 
+def test_timetable_rejects_revisited_station(client: TestClient) -> None:
+    r = client.post(
+        "/timetable",
+        json=_timetable_body([("A", ""), ("B", "L1"), ("A", "L1")]),
+    )
+    assert r.status_code == 400
+    assert "must not revisit" in r.json()["detail"]
+
+
 def test_timetable_rejects_short_path(client: TestClient) -> None:
     r = client.post("/timetable", json=_timetable_body([("A", "")]))
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
 def test_omawari_rejects_max_time_zero(client: TestClient) -> None:

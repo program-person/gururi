@@ -175,7 +175,13 @@ export default function RouteCard({
       {/* ルート図 */}
       {showMap && (
         <div className="border-t border-gray-100 dark:border-gray-700 pl-1.5">
-          <RouteMap route={route} stationMap={stationMap} lineMap={lineMap} stationGeo={stationGeo} />
+          <RouteMap
+            key={route.path.map((segment) => `${segment.stationId}:${segment.lineId}`).join("|")}
+            route={route}
+            stationMap={stationMap}
+            lineMap={lineMap}
+            stationGeo={stationGeo}
+          />
         </div>
       )}
 

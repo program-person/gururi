@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_max_requests: int = 30
     rate_limit_window_secs: float = 60.0
+    # Railway など、接続元IPヘッダーを上書きする信頼済みプロキシの背後でのみ有効化する。
+    # 直接公開時に有効化すると、クライアントがヘッダーを偽装して制限を回避できる。
+    trust_proxy_headers: bool = False
 
 
 settings = Settings()

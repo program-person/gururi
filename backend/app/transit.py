@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import threading
 import time
 from typing import Any
 
@@ -18,6 +19,7 @@ CACHE_TTL_SECS = 300.0
 MAX_CACHE_ENTRIES = 512
 
 _cache: dict[tuple[str, str, str], tuple[float, dict[str, Any]]] = {}
+_cache_lock = threading.Lock()
 
 
 def _prune_cache(now: float) -> None:
@@ -35,9 +37,10 @@ def plan(from_id: str, to_id: str, time_hhmm: str) -> dict[str, Any] | None:
     """経路検索。ネットワーク障害・異常レスポンス時は None。"""
     key = (from_id, to_id, time_hhmm)
     now = time.monotonic()
-    cached = _cache.get(key)
-    if cached and now - cached[0] < CACHE_TTL_SECS:
-        return cached[1]
+    with _cache_lock:
+        cached = _cache.get(key)
+        if cached and now - cached[0] < CACHE_TTL_SECS:
+            return cached[1]
     try:
         r = httpx.get(
             f"{BASE_URL}/plan",
@@ -51,7 +54,8 @@ def plan(from_id: str, to_id: str, time_hhmm: str) -> dict[str, Any] | None:
         return None
     if not isinstance(data, dict) or "journeys" not in data:
         return None
-    if len(_cache) >= MAX_CACHE_ENTRIES:
-        _prune_cache(now)
-    _cache[key] = (now, data)
+    with _cache_lock:
+        if len(_cache) >= MAX_CACHE_ENTRIES:
+            _prune_cache(now)
+        _cache[key] = (now, data)
     return data

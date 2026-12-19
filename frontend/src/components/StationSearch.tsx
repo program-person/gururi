@@ -17,10 +17,6 @@ export default function StationSearch({ stations, value, onChange, placeholder =
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setQuery(value?.name ?? "");
-  }, [value]);
-
-  useEffect(() => {
     // タッチ環境でも確実に閉じるよう pointerdown で判定する（mousedown はタッチだと遅延・不発がある）
     const handler = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);

@@ -40,6 +40,9 @@ class SlidingWindowRateLimiter:
             if hits is None:
                 if len(self._hits) >= MAX_TRACKED_KEYS:
                     self._evict_stale(cutoff)
+                if len(self._hits) >= MAX_TRACKED_KEYS:
+                    # 新規キーを拒否し、攻撃者がランダムなキーで辞書を無限に増やすのを防ぐ。
+                    return False
                 hits = deque()
                 self._hits[key] = hits
             while hits and hits[0] <= cutoff:

@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
@@ -169,16 +170,28 @@ interface ViewBox {
 
 const MAX_ZOOM = 8;
 const ZOOM_STEP = 1.5;
+const DARK_MODE_QUERY = "(prefers-color-scheme: dark)";
+
+function subscribeToDarkMode(onStoreChange: () => void): () => void {
+  const mediaQuery = window.matchMedia(DARK_MODE_QUERY);
+  mediaQuery.addEventListener("change", onStoreChange);
+  return () => mediaQuery.removeEventListener("change", onStoreChange);
+}
+
+function getDarkModeSnapshot(): boolean {
+  return window.matchMedia(DARK_MODE_QUERY).matches;
+}
+
+function getServerDarkModeSnapshot(): boolean {
+  return false;
+}
 
 export default function RouteMap({ route, stationMap, lineMap, stationGeo }: Props) {
-  const [isDark, setIsDark] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    setIsDark(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setIsDark(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
+  const isDark = useSyncExternalStore(
+    subscribeToDarkMode,
+    getDarkModeSnapshot,
+    getServerDarkModeSnapshot,
+  );
 
   // --- ズーム・パン ---
   // view = 表示中の viewBox。null は全体表示。
@@ -194,16 +207,25 @@ export default function RouteMap({ route, stationMap, lineMap, stationGeo }: Pro
   useEffect(() => {
     const el = svgRef.current;
     if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      setDisplayW(entries[0].contentRect.width);
-    });
+    const updateDimensions = () => {
+      const rect = el.getBoundingClientRect();
+      const viewBox = el.viewBox.baseVal;
+      const width = viewBox.width || 680;
+      const height = viewBox.height || 400;
+      const displayWidth = rect.width || width;
+      setDisplayW(displayWidth);
+      dimsRef.current = {
+        w: width,
+        h: height,
+        dw: displayWidth,
+        dh: rect.height || displayWidth * (height / width),
+      };
+    };
+    const ro = new ResizeObserver(updateDimensions);
     ro.observe(el);
+    updateDimensions();
     return () => ro.disconnect();
   }, []);
-
-  useEffect(() => {
-    setView(null);
-  }, [route]);
 
   // (px, py) = SVG要素上のピクセル位置(CSS px)を中心に factor 倍ズーム
   const zoomAt = (factor: number, px: number, py: number) => {
@@ -266,6 +288,11 @@ export default function RouteMap({ route, stationMap, lineMap, stationGeo }: Pro
   const onDoubleClick = (e: ReactMouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     zoomAt(2, e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  const zoomFromCenter = (factor: number) => {
+    const { dw, dh } = dimsRef.current;
+    zoomAt(factor, dw / 2, dh / 2);
   };
 
   // ホイールズーム: ページスクロールを止めるため non-passive で直接リスナ登録する
@@ -337,12 +364,6 @@ export default function RouteMap({ route, stationMap, lineMap, stationGeo }: Pro
   // SVGは幅100%表示なので、画面が狭いほど viewBox が縮小描画される。
   // その縮小率(displayScale)を打ち消して、線幅・文字を画面上で一定サイズに保つ。
   const displayScale = displayW > 0 ? SVG_W / displayW : 1;
-  dimsRef.current = {
-    w: SVG_W,
-    h: svgH,
-    dw: displayW || SVG_W,
-    dh: (displayW || SVG_W) * (svgH / SVG_W),
-  };
   const v = view ?? { x: 0, y: 0, w: SVG_W, h: svgH };
   const zoom = SVG_W / v.w;
   // 画面上で見えている実質の倍率（縮小描画されている分を割り引く）
@@ -770,20 +791,27 @@ export default function RouteMap({ route, stationMap, lineMap, stationGeo }: Pro
           {/* ズームコントロール */}
           <div className="absolute top-2 left-2 flex flex-col gap-1">
             {[
-              { label: "＋", title: "拡大", onClick: () => zoomAt(ZOOM_STEP, dimsRef.current.dw / 2, dimsRef.current.dh / 2) },
-              { label: "−", title: "縮小", onClick: () => zoomAt(1 / ZOOM_STEP, dimsRef.current.dw / 2, dimsRef.current.dh / 2) },
-              { label: "⛶", title: "全体表示", onClick: () => setView(null) },
-            ].map(({ label, title, onClick }) => (
+              { label: "＋", title: "拡大", factor: ZOOM_STEP },
+              { label: "−", title: "縮小", factor: 1 / ZOOM_STEP },
+            ].map(({ label, title, factor }) => (
               <button
                 key={title}
                 type="button"
                 title={title}
-                onClick={onClick}
+                onClick={() => zoomFromCenter(factor)}
                 className="h-9 w-9 sm:h-8 sm:w-8 rounded-md border border-slate-200 dark:border-slate-600 bg-white/90 dark:bg-gray-800/90 text-slate-600 dark:text-slate-300 shadow-sm text-sm font-bold leading-none hover:bg-slate-50 dark:hover:bg-gray-700"
               >
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              title="全体表示"
+              onClick={() => setView(null)}
+              className="h-9 w-9 sm:h-8 sm:w-8 rounded-md border border-slate-200 dark:border-slate-600 bg-white/90 dark:bg-gray-800/90 text-slate-600 dark:text-slate-300 shadow-sm text-sm font-bold leading-none hover:bg-slate-50 dark:hover:bg-gray-700"
+            >
+              ⛶
+            </button>
           </div>
 
           {/* ズームスライダー（対数スケール: 1〜MAX_ZOOM倍） */}
@@ -796,7 +824,7 @@ export default function RouteMap({ route, stationMap, lineMap, stationGeo }: Pro
               value={Math.log(zoom) / Math.log(MAX_ZOOM)}
               onChange={(e) => {
                 const target = Math.pow(MAX_ZOOM, Number(e.target.value));
-                zoomAt(target / zoom, dimsRef.current.dw / 2, dimsRef.current.dh / 2);
+                zoomFromCenter(target / zoom);
               }}
               className="w-20 sm:w-28 accent-blue-600"
               aria-label="ズーム倍率"

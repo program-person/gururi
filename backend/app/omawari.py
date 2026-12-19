@@ -1056,6 +1056,7 @@ def find_golden_loop_routes(
     end: str | None = None,
     max_time_min: float = 480.0,
     num_results: int = 5,
+    max_stations: int | None = None,
 ) -> list[OmawariRoute]:
     effective_time = max_time_min
     # 自由探索モード（同駅発着）は末尾の出発駅を除去する
@@ -1107,6 +1108,8 @@ def find_golden_loop_routes(
             _trim_last_station(r, adj) if r.stations and r.stations[-1] == start else r
             for r in routes
         ]
+    if max_stations is not None:
+        routes = [r for r in routes if r.station_count <= max_stations]
 
     return _build_output(routes, adj, start, fare_table, num_results)
 
@@ -1265,12 +1268,22 @@ def find_omawari_routes(
                     wp_route = find_routes_via_waypoints(
                         adj, start, end, waypoint_ids, fare_table
                     )
-                    if wp_route is not None and wp_route.total_time <= effective_time:
+                    if (
+                        wp_route is not None
+                        and wp_route.total_time <= effective_time
+                        and wp_route.station_count <= max_stations
+                    ):
                         waypoint_results.append(wp_route)
 
         # ゴールデンループ方式によるルート生成
         golden_routes = find_golden_loop_routes(
-            adj, start, fare_table, end, max_time_min, num_results
+            adj,
+            start,
+            fare_table,
+            end=end,
+            max_time_min=max_time_min,
+            num_results=num_results,
+            max_stations=max_stations,
         )
 
         # 終着駅指定モード: マルチアトラクター FSAランダムウォークを num_trials 回実行
@@ -1309,7 +1322,12 @@ def find_omawari_routes(
     else:
         # ゴールデンループ方式によるルート生成
         golden_routes = find_golden_loop_routes(
-            adj, start, fare_table, None, max_time_min, num_results
+            adj,
+            start,
+            fare_table,
+            max_time_min=max_time_min,
+            num_results=num_results,
+            max_stations=max_stations,
         )
 
         loop_end = start

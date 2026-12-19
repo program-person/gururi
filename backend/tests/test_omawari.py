@@ -258,6 +258,41 @@ def test_golden_loop_from_intermediate_station() -> None:
     assert len(ibaraki_ids) == len(set(ibaraki_ids))
 
 
+def test_golden_loop_respects_max_stations() -> None:
+    from app.omawari import find_golden_loop_routes
+    data = load_graph_data(REAL_GRAPH)
+    adj = build_adjacency(data.edges)
+    fare_table = load_fare_table()
+
+    routes = find_golden_loop_routes(
+        adj,
+        "osak",
+        fare_table,
+        max_time_min=10000.0,
+        max_stations=5,
+    )
+    assert routes == []
+
+
+def test_all_route_layers_respect_max_stations() -> None:
+    data = load_graph_data(REAL_GRAPH)
+    adj = build_adjacency(data.edges)
+    fare_table = load_fare_table()
+    name_to_id = {station.name: station.id for station in data.stations}
+
+    routes = find_omawari_routes(
+        adj,
+        "osak",
+        fare_table,
+        end="tenn",
+        max_stations=5,
+        max_time_min=10000.0,
+        num_trials=0,
+        name_to_id=name_to_id,
+    )
+    assert all(route.station_count <= 5 for route in routes)
+
+
 def test_results_are_not_only_the_biggest_loop() -> None:
     """結果が定型のゴールデンループだけで埋まらない。"""
     from app.omawari import find_omawari_routes
@@ -319,13 +354,22 @@ def test_golden_loop_cw() -> None:
 
 
 def test_find_omawari_routes_includes_golden() -> None:
-    """合成された大回りルートにゴールデンループが含まれる。"""
+    """ゴールデンループ生成器が特徴的な駅を含むルートを返す。"""
+    from app.omawari import find_golden_loop_routes
+
     data = load_graph_data(REAL_GRAPH)
     adj = build_adjacency(data.edges)
     fare_table = load_fare_table()
     
     # 大阪→天王寺
-    routes = find_omawari_routes(adj, "osak", fare_table, "tenn", max_time_min=10000.0, num_results=5)
+    routes = find_golden_loop_routes(
+        adj,
+        "osak",
+        fare_table,
+        "tenn",
+        max_time_min=10000.0,
+        num_results=5,
+    )
     assert len(routes) > 0
     # いずれかのルートにゴールデンループの特徴的な駅（例: 近江塩津 enis）が含まれる
     has_enis = any("enis" in [seg.station_id for seg in r.path] for r in routes)
