@@ -32,6 +32,15 @@ const TIMETABLE_SOURCE = {
   url: "https://timetable.jr-odekake.net/",
 } as const;
 
+// 一部区間の運賃計算に利用している営業キロデータ（backend/data/fare_distances.json）の
+// ライセンス（CC-BY 4.0 / ODbL）に基づく出典表示。
+const FARE_DISTANCE_SOURCE = {
+  title: "全国鉄道運行本数データ 2026年版",
+  author: "西澤明",
+  url: "https://gtfs-gis.jp/railway_honsu/",
+  license: "CC-BY 4.0 / ODbL",
+} as const;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -67,6 +76,18 @@ export default function RootLayout({
                 transit.ls8h.com API
               </a>
               {" "}経由）
+            </p>
+            <p className="mt-1">
+              一部区間の営業キロ:{" "}
+              <a
+                href={FARE_DISTANCE_SOURCE.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-slate-300 underline-offset-2 hover:text-slate-700 dark:decoration-slate-600 dark:hover:text-slate-200"
+              >
+                {FARE_DISTANCE_SOURCE.title}
+              </a>{" "}
+              （{FARE_DISTANCE_SOURCE.author}・{FARE_DISTANCE_SOURCE.license}）
             </p>
             <p className="mt-1">
               一部区間の時刻は運転間隔からの推定値です。本サービスは個人開発によるもので、
