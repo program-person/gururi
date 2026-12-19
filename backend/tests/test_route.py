@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 import app.config as app_config
 from app.main import app
-from app.routing import shortest_route
+from app.routing import shortest_route, shortest_routes_from
 from app.graph import build_adjacency, load_graph_data
 from app.models import OptimizeBy
 
@@ -45,6 +45,15 @@ def test_same_station() -> None:
 def test_unreachable() -> None:
     adj = {"X": [("Y", "L", 1.0, 1.0)], "Y": [("X", "L", 1.0, 1.0)]}
     assert shortest_route(adj, "X", "A", OptimizeBy.distance) is None
+
+
+@pytest.mark.parametrize("by", [OptimizeBy.distance, OptimizeBy.time])
+def test_all_destination_dijkstra_matches_single_route(by: OptimizeBy) -> None:
+    data = load_graph_data(TINY_GRAPH)
+    adj = build_adjacency(data.edges)
+    all_routes = shortest_routes_from(adj, "A", by)
+    for destination in ("A", "B", "C"):
+        assert all_routes[destination] == shortest_route(adj, "A", destination, by)
 
 
 def test_get_route_api(client: TestClient) -> None:

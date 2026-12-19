@@ -73,3 +73,65 @@ def shortest_route(
         path.append((stations_rev[i + 1], line_id))
 
     return path, total_distance, total_time
+
+
+def shortest_routes_from(
+    adj: Adjacency,
+    start: str,
+    by: OptimizeBy,
+) -> dict[str, tuple[list[tuple[str, str]], float, float]]:
+    """1回のDijkstraで、startから到達可能な全駅への最短経路を返す。
+
+    全O-Dを監査するバッチ処理向け。通常APIは早期終了できる shortest_route を使う。
+    """
+    best: dict[str, float] = {start: 0.0}
+    prev: dict[str, tuple[str, str, float, float]] = {}
+    heap: list[tuple[float, str]] = [(0.0, start)]
+    seen: set[str] = set()
+
+    while heap:
+        dist_u, u = heapq.heappop(heap)
+        if u in seen:
+            continue
+        seen.add(u)
+        if dist_u > best.get(u, float("inf")):
+            continue
+        for v, line_id, edge_dist, edge_time in adj.get(u, []):
+            weight = _edge_weight(edge_dist, edge_time, by)
+            candidate = dist_u + weight
+            if candidate < best.get(v, float("inf")):
+                best[v] = candidate
+                prev[v] = (u, line_id, edge_dist, edge_time)
+                heapq.heappush(heap, (candidate, v))
+
+    routes: dict[str, tuple[list[tuple[str, str]], float, float]] = {
+        start: ([(start, "")], 0.0, 0.0)
+    }
+    for end in prev:
+        stations_rev = [end]
+        edges_rev: list[tuple[str, float, float]] = []
+        current = end
+        while current != start:
+            predecessor = prev.get(current)
+            if predecessor is None:
+                break
+            previous, line_id, edge_dist, edge_time = predecessor
+            edges_rev.append((line_id, edge_dist, edge_time))
+            stations_rev.append(previous)
+            current = previous
+        if current != start:
+            continue
+
+        stations_rev.reverse()
+        edges_rev.reverse()
+        path = [(stations_rev[0], "")]
+        path.extend(
+            (stations_rev[index + 1], edge[0])
+            for index, edge in enumerate(edges_rev)
+        )
+        routes[end] = (
+            path,
+            sum(edge[1] for edge in edges_rev),
+            sum(edge[2] for edge in edges_rev),
+        )
+    return routes

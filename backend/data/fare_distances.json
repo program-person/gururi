@@ -1,0 +1,75 @@
+{
+  "revision": "2026",
+  "source": "全国鉄道運行本数データ2026（路線別・区間別）",
+  "sourceUrl": "https://gtfs-gis.jp/railway_honsu/",
+  "license": "CC BY 4.0 / ODbL",
+  "_comment": "照合データの区間両端がgraph.jsonでも直接隣接する場合だけ収録する。複数エッジへの比例配分や推定は行わない。",
+  "edges": [
+    {
+      "fromStationId": "naks",
+      "toStationId": "okub",
+      "lineId": "A",
+      "fareDistance": 2.8
+    },
+    {
+      "fromStationId": "otori",
+      "toStationId": "hgmo",
+      "lineId": "HA",
+      "fareDistance": 1.7
+    },
+    {
+      "fromStationId": "nagar",
+      "toStationId": "enis",
+      "lineId": "B",
+      "fareDistance": 5.8
+    },
+    {
+      "fromStationId": "kumt",
+      "toStationId": "hine",
+      "lineId": "R",
+      "fareDistance": 1.9
+    },
+    {
+      "fromStationId": "kamo",
+      "toStationId": "kizu",
+      "lineId": "Q",
+      "fareDistance": 6.0
+    },
+    {
+      "fromStationId": "doshmae",
+      "toStationId": "kyotnb",
+      "lineId": "H",
+      "fareDistance": 1.9
+    },
+    {
+      "fromStationId": "ojko",
+      "toStationId": "kyob",
+      "lineId": "O",
+      "fareDistance": 0.8
+    },
+    {
+      "fromStationId": "kobe",
+      "toStationId": "hyog",
+      "lineId": "A",
+      "fareDistance": 1.8
+    },
+    {
+      "fromStationId": "amaz",
+      "toStationId": "tsuk",
+      "lineId": "G",
+      "fareDistance": 2.5
+    },
+    {
+      "fromStationId": "sand",
+      "toStationId": "nsnd",
+      "lineId": "G",
+      "fareDistance": 3.2
+    },
+    {
+      "fromStationId": "mtsm",
+      "toStationId": "nago",
+      "lineId": "H",
+      "fareDistance": 1.6
+    }
+  ]
+}

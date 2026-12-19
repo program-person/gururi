@@ -175,6 +175,12 @@
       "lng": 136.15139
     },
     {
+      "id": "enmachi",
+      "name": "円町",
+      "lat": 35.01814,
+      "lng": 135.73069
+    },
+    {
       "id": "fujs",
       "name": "藤阪",
       "lat": 34.81444,
@@ -1231,6 +1237,12 @@
       "lng": 135.74176
     },
     {
+      "id": "nishikasada",
+      "name": "西笠田",
+      "lat": 34.28012,
+      "lng": 135.45263
+    },
+    {
       "id": "nisi",
       "name": "西脇市",
       "lat": 34.97167,
@@ -1913,6 +1925,12 @@
       "name": "竜野",
       "lat": 34.82546,
       "lng": 134.52196
+    },
+    {
+      "id": "tegarayama",
+      "name": "手柄山平和公園",
+      "lat": 34.8233,
+      "lng": 134.67148
     },
     {
       "id": "tema",
@@ -4304,10 +4322,17 @@
     },
     {
       "fromStationId": "nijo",
+      "toStationId": "enmachi",
+      "lineId": "E",
+      "distance": 1.5,
+      "travelTime": 2
+    },
+    {
+      "fromStationId": "enmachi",
       "toStationId": "hanaz",
       "lineId": "E",
-      "distance": 2.7,
-      "travelTime": 3
+      "distance": 1.2,
+      "travelTime": 2
     },
     {
       "fromStationId": "hanaz",
@@ -4626,9 +4651,16 @@
     },
     {
       "fromStationId": "kasada",
+      "toStationId": "nishikasada",
+      "lineId": "T",
+      "distance": 3.0,
+      "travelTime": 3
+    },
+    {
+      "fromStationId": "nishikasada",
       "toStationId": "nate",
       "lineId": "T",
-      "distance": 5.0,
+      "distance": 1.9,
       "travelTime": 3
     },
     {
@@ -4731,10 +4763,17 @@
     },
     {
       "fromStationId": "hime",
+      "toStationId": "tegarayama",
+      "lineId": "A",
+      "distance": 1.8,
+      "travelTime": 3
+    },
+    {
+      "fromStationId": "tegarayama",
       "toStationId": "agaho",
       "lineId": "A",
-      "distance": 4.5,
-      "travelTime": 5
+      "distance": 2.7,
+      "travelTime": 3
     },
     {
       "fromStationId": "agaho",

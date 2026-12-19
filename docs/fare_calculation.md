@@ -23,7 +23,14 @@
 
 ## 新しい運賃計算の仕組み
 
-データ: `backend/data/fare_table.json`（手編集する場合は出典に忠実に）
+データ:
+
+- `backend/data/fare_table.json`: 運賃表・特定運賃・加算運賃
+- `backend/data/fare_distances.json`: 出典確認済みエッジの営業キロ
+
+`graph.json` の `distance` は探索・表示用として維持する。運賃計算では
+`fareDistance` があるエッジだけ照合済み営業キロへ差し替え、未設定時は `distance` を使う。
+照合データが複数駅をまとめた区間しか示さない場合は、途中エッジへ推定配分しない。
 
 ```
 revision            : "2025-04-01"
@@ -40,16 +47,21 @@ specificFares       : 特定運賃（発着駅ペア・双方向、表引きよ�
 計算手順（`fare.py: compute_fare`）:
 
 1. 距離ベース Dijkstra の最短経路からエッジ列を復元
-2. **特定運賃**: 発着ペアが `specificFares` に一致すればその額を即返す
-3. 経路の全駅が電車特定区間内 → `denshaku` 表
-4. 地方交通線を含む場合（`localLineIds`）
+2. 各エッジの営業キロは `fareDistance`、未収録なら `distance` を使用
+3. **特定運賃**: 発着ペアが `specificFares` に一致すればその額を即返す
+4. 経路の全駅が電車特定区間内 → `denshaku` 表
+5. 地方交通線を含む場合（`localLineIds`）
    - 全区間が地方交通線 → 営業キロで `local`（B表）
    - 幹線と混在・合計営業キロ 10km 以下 → 営業キロ合計で `local`（B表）
    - 幹線と混在・10km 超 → 運賃計算キロ（幹線の営業キロ + 地方交通線の
      営業キロ×1.1）で `trunk`（A表）
-5. キロは `math.ceil`（浮動小数誤差を吸収してから）→ `toKm` 昇順走査。
+6. キロは `math.ceil`（浮動小数誤差を吸収してから）→ `toKm` 昇順走査。
    表の最大キロ超過は `ValueError`（`/fare` は 400 を返す）
-6. 経路が関空加算区間に触れる場合は O-D に一致する加算運賃を 1 件だけ加算
+7. 経路が関空加算区間に触れる場合は O-D に一致する加算運賃を 1 件だけ加算
+
+移行差分は `scripts/compare_fare_distances.py` で全O-Dを監査する。同じ探索経路に対して
+`distance`だけの旧計算と、`fareDistance`を優先する新計算を実行するため、経路変更と
+運賃変更を混同しない。
 
 IC ときっぷは同額のため内部は単一額。API レスポンス（`fareIc` /
 `fareTicket`）は互換のため両方に同じ値を入れており、フロントは無変更。
@@ -132,16 +144,18 @@ JRおでかけネットの公式電子ブックは画像ベースで、機械抽
 和歌山側の電特適用・換算キロ・関空加算運賃（二重加算なし）・
 特定運賃（双方向）・同駅/到達不能の 0 円。
 
-## 監査で見つかったその他の未対応項目（2026-07-16 全件対応済み）
+## 監査で見つかったその他の項目と対応状況
 
 - ~~`POST /timetable` の path 長・隣接性バリデーション（外部APIへの踏み台化防止）~~
-  → path 長・連続駅ペアの実エッジ検証を追加（`main.py: _validate_timetable_path`）。
+  → Pydanticで要素数を2〜400に制限し、駅の再訪禁止・連続駅ペアの実エッジ検証を追加（`main.py: _validate_timetable_path`）。
   上限は当初200だったが、ゴールデンループが `maxStations` を超える長さになるため
   `MAX_TIMETABLE_PATH_SEGMENTS`=400（グラフ総駅数相当）に緩和済み（`1662145`）。
   外部API負荷はレッグ数で決まるため `MAX_TIMETABLE_LEGS`=40 を別途設けている
 - ~~`/omawari` 系のレート制限、`transit.py` キャッシュの上限（無限成長）~~
   → 自作スライディングウィンドウ制限（`app/ratelimit.py`、IP単位・デフォルト30回/60秒、
-  `JR_ROUTE_RATE_LIMIT_*` で調整）と `MAX_CACHE_ENTRIES=512`（期限切れ→古い順に削除）
+  追跡キー最大10,000件）と `MAX_CACHE_ENTRIES=512`（期限切れ→古い順に削除、スレッド排他）を追加。
+  クライアントが偽装できる `X-Forwarded-For` は信用せず、`X-Real-IP` は
+  `JR_ROUTE_TRUST_PROXY_HEADERS=true` を明示した信頼済みプロキシ環境でだけ使用する
 - ~~CORS デフォルト全開放の見直し~~ → デフォルト `False` に変更。本番はフロントの
   `/api` プロキシ（サーバー間通信）経由のため影響なし
 - ~~`maxTimeMin=0` が「無制限」を意味する暗黙仕様~~ → `ge=1` で拒否しセンチネル削除。

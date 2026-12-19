@@ -1,7 +1,10 @@
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
+
+
+MAX_TIMETABLE_PATH_SEGMENTS = 400
 
 
 class OptimizeBy(str, Enum):
@@ -26,7 +29,29 @@ class Edge(BaseModel):
     to_station_id: str = Field(alias="toStationId")
     line_id: str = Field(alias="lineId")
     distance: float = Field(ge=0)
+    # 運賃計算専用の出典付き営業キロ。未設定時は distance にフォールバックする。
+    fare_distance: float | None = Field(default=None, alias="fareDistance", ge=0)
+    fare_distance_source: str | None = Field(default=None, alias="fareDistanceSource")
     travel_time: float = Field(alias="travelTime", ge=0)
+
+    model_config = {"populate_by_name": True}
+
+
+class FareDistanceEntry(BaseModel):
+    from_station_id: str = Field(alias="fromStationId")
+    to_station_id: str = Field(alias="toStationId")
+    line_id: str = Field(alias="lineId")
+    fare_distance: float = Field(alias="fareDistance", ge=0)
+
+    model_config = {"populate_by_name": True}
+
+
+class FareDistanceData(BaseModel):
+    revision: str
+    source: str
+    source_url: str | None = Field(default=None, alias="sourceUrl")
+    license: str | None = None
+    edges: list[FareDistanceEntry]
 
     model_config = {"populate_by_name": True}
 
@@ -96,8 +121,18 @@ class FareTable(BaseModel):
     specific_fares: list[SpecificFare] = Field(
         default_factory=list, alias="specificFares"
     )
+    _specific_fare_lookup: dict[frozenset[str], int] = PrivateAttr(default_factory=dict)
 
     model_config = {"populate_by_name": True}
+
+    def specific_fare_for(self, from_station_id: str, to_station_id: str) -> int | None:
+        if len(self._specific_fare_lookup) != len(self.specific_fares):
+            self._specific_fare_lookup = {
+                frozenset(fare.stations): fare.fare for fare in self.specific_fares
+            }
+        return self._specific_fare_lookup.get(
+            frozenset((from_station_id, to_station_id))
+        )
 
 
 class FareResponse(BaseModel):
@@ -125,7 +160,7 @@ class TimetableLeg(BaseModel):
 
 
 class TimetableRequest(BaseModel):
-    path: list[PathSegment]
+    path: list[PathSegment] = Field(min_length=2, max_length=MAX_TIMETABLE_PATH_SEGMENTS)
     depart_time: str = Field(alias="departTime", pattern=r"^([01]?\d|2[0-3]):[0-5]\d$")
 
     model_config = {"populate_by_name": True}

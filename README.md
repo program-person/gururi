@@ -22,6 +22,7 @@
 - [API リファレンス](#api-リファレンス)
 - [セットアップ](#セットアップ)
 - [テスト](#テスト)
+- [データ検証](#データ検証)
 - [デプロイ](#デプロイ)
 - [既知の制限](#既知の制限)
 - [データ出典](#データ出典)
@@ -76,7 +77,8 @@ train/
 │   │   ├── ratelimit.py   # 自作スライディングウィンドウ・レート制限
 │   │   └── config.py      # pydantic-settings 設定
 │   ├── data/
-│   │   ├── graph.json                # 374駅・387エッジ・20路線（生成物）
+│   │   ├── graph.json                # 377駅・390エッジ・20路線（生成物）
+│   │   ├── fare_distances.json       # 出典確認済みエッジの運賃用営業キロ
 │   │   ├── fare_table.json           # キロ程→運賃テーブル
 │   │   └── transit_station_map.json  # 路線ID×駅ID → transit API 駅ID（生成物）
 │   ├── generate_graph.py  # graph.json を再生成
@@ -84,7 +86,10 @@ train/
 ├── scripts/
 │   ├── extract_jrw_routes.py        # 国土数値情報N02 → 路線GeoJSON抽出
 │   ├── sync_geo_from_n02.py         # 駅座標・駅間キロを N02 から同期
-│   └── build_transit_station_map.py # transit API 駅IDマッピングを再生成
+│   ├── build_transit_station_map.py # transit API 駅IDマッピングを再生成
+│   ├── compare_fare_distances.py     # 運賃距離の適用前後を全O-Dで比較
+│   ├── verify_fare_km.py            # 駅間距離を公式営業キロと突合（レポートのみ）
+│   └── verify_sequence.py           # 駅順・駅の存在・路線所属を突合（レポートのみ）
 ├── frontend/
 │   └── src/
 │       ├── app/
@@ -292,6 +297,12 @@ Dijkstra の距離マップは試行をまたいで `global_dist_cache` で共�
 | `local` | 地方交通線（B表） | 〜100km |
 
 各表は「上限キロ程 → 運賃」の帯（`FareBand`）の配列です。B表だけは帯の刻みが不規則（1-3 / 4-6 / 7-10 / 11-15 / 16-20 / 21-23 / 24-28 / ...）で、11km以上の運賃額は幹線表と同額のまま境界だけがずれます。
+
+### 探索距離と運賃距離
+
+`graph.json` の `distance` はN02の線路形状から求めた距離で、経路探索・総走行距離・スコア表示に使います。運賃計算は、照合データで営業キロを確認できたエッジでは `fare_distances.json` の `fareDistance`を使い、未収録エッジでは`distance`へフォールバックします。これにより営業キロの追加で探索結果が変わることはありません。
+
+現在は、照合データの区間両端がグラフでも直接隣接し、途中駅への配分が不要な11エッジだけを収録しています。複数エッジ区間の値は比例配分していません。オーバーレイに存在しないエッジや重複定義がある場合は起動時にエラーにし、古いデータを黙って適用しない設計です。
 
 ### 判定フロー
 
@@ -593,10 +604,12 @@ API_PROXY_TARGET=http://localhost:8000
 | `JR_ROUTE_RATE_LIMIT_ENABLED` | `true` | レート制限の有効化 |
 | `JR_ROUTE_RATE_LIMIT_MAX_REQUESTS` | `30` | ウィンドウあたりの許可回数 |
 | `JR_ROUTE_RATE_LIMIT_WINDOW_SECS` | `60.0` | ウィンドウ秒数 |
+| `JR_ROUTE_TRUST_PROXY_HEADERS` | `false` | 信頼済みプロキシが上書きする `X-Real-IP` をレート制限キーに使う |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | SSR時のAPI URL |
 | `API_PROXY_TARGET` | 本番 Railway URL | `/api` リライトの向き先 |
 
 本番は CORS を開けず、フロントの `/api` プロキシ（サーバー間通信）経由で API を呼びます。
+`JR_ROUTE_TRUST_PROXY_HEADERS=true` は、外部から届いた `X-Real-IP` を上流が必ず削除・上書きする構成でのみ使用してください。
 
 ---
 
@@ -615,11 +628,13 @@ pytest tests/test_route.py::test_dijkstra_by_distance -v
 |---|---|
 | `test_route.py` | Dijkstra（距離基準・時間基準・同一駅・到達不能）、`/route` API |
 | `test_fare.py` | 端数切り上げ・表超過・表選択・電特・B表の不規則帯・換算キロ・加算運賃・特定運賃 |
+| `test_fare_distance.py` | 探索距離との分離・未収録時フォールバック・運賃帯境界・オーバーレイ整合性 |
 | `test_omawari.py` | 迂回付き最短経路・ウェイポイント・ゴールデンループの閉路性・時間上限の遵守・結果が最大ループだけで埋まらないこと |
 | `test_timetable.py` | レッグ分割・乗換0旅程の選択・推定フォールバック |
 | `test_transit_cache.py` | 外部APIキャッシュのTTLと件数上限 |
 | `test_ratelimit.py` | スライディングウィンドウ制限・`X-Forwarded-For` の扱い |
 | `test_api_validation.py` | パラメータ境界・`/timetable` のパス検証 |
+| `test_verify_sequence.py` | 駅名正規化・同名別駅の座標分離・駅欠落/捏造駅/駅順入替の検出（`scripts/verify_sequence.py`） |
 
 フロントエンドの型チェックとビルド:
 
@@ -628,6 +643,81 @@ cd frontend
 npx tsc --noEmit
 npm run build
 ```
+
+---
+
+## データ検証
+
+`graph.json` の駅リストは当初 LLM が生成したもので、駅順の入れ替わり・駅の欠落・存在しない駅の捏造・路線の取り違えが手作業で 19 件見つかっています（`wrong.md`）。目視では網羅性を担保できないため、外部データと機械照合する検証スクリプトを置いています。**どちらも `graph.json` を書き換えません。差分レポートを出すだけで、修正するかどうかの判断は人間が行います。**
+
+| スクリプト | 検証対象 | 照合データ |
+|---|---|---|
+| `scripts/verify_sequence.py` | 駅順・駅の存在・路線所属 | 駅データ.jp |
+| `scripts/verify_fare_km.py` | 駅間距離 vs 営業キロ | 全国鉄道運行本数データ2026 |
+| `scripts/compare_fare_distances.py` | `fareDistance`適用前後の距離・運賃 | アプリ内の新旧計算結果 |
+
+運賃距離の移行影響は、同じ距離最短経路に対して旧計算と新計算を同時実行して確認できます。既定では`fareDistance`を1区間以上通るO-Dだけを対象にし、`--all`で全O-DをCSVへ出力できます。
+
+```powershell
+python scripts/compare_fare_distances.py
+python scripts/compare_fare_distances.py --out docs/fare_distance_comparison.csv
+python scripts/compare_fare_distances.py --all --out docs/fare_distance_all.csv
+```
+
+### 駅順の検証（`verify_sequence.py`）
+
+`graph.json` の全エッジについて、駅データ.jp 側に対応する隣接関係があるかを突き合わせます。
+
+- **エッジの妥当性** — 各エッジ `(from, to, lineId)` が駅データ.jp でも隣接しているか
+- **駅の欠落** — 駅データ.jp では間に駅があるのに `graph.json` が直結している区間
+- **存在しない駅** — `graph.json` にあって駅データ.jp のどの駅とも同定できない駅名
+
+設計上の判断:
+
+| 論点 | 対応 |
+|---|---|
+| 路線IDの対応付け | **しない**。`graph.json` の `lineId` は運転系統ベース（`A` = JR京都線＋琵琶湖線＋JR神戸線＋北陸本線）で駅データ.jp の路線区分と1対1にならないため、路線名ではなく**隣接関係そのもの**を比較する。路線所属は一致したエッジから対応を逆算し、外れたエッジだけ別枠で報告する |
+| 経路探索の範囲 | 駅データ.jp の路線単位の部分グラフに閉じて探索する。路線をまたいだ迂回で偽の隣接が成立するのを防ぐため |
+| 駅名の表記ゆれ | NFKC 正規化（`ＪＲ総持寺` → `JR総持寺`）＋ 仮名統一（`忍ヶ丘` → `忍ケ丘`、`三の宮` → `三ノ宮`）＋ 記号除去。残るものは `MANUAL_NAME_ALIASES` で吸収する |
+| 同名別駅 | 駅名だけでは同定しない。緯度経度の距離（既定 2km、`--max-dist`）を AND 条件にする。阪和線の下松と山陽本線の下松（328km 離れている）はこれで分かれる |
+| 新幹線 | 駅データ.jp 無償版に新幹線の駅は収録されていないため路線ごと除外する。新大阪は在来線側の駅コード（JR京都線・おおさか東線）で同定される |
+| 版ズレ | 駅データと接続駅データで版が違うと参照先の `station_cd` が食い違う。エラーで落とさず `[warn] 版ズレの可能性あり` として件数を報告する |
+
+実行:
+
+```powershell
+python scripts/verify_sequence.py --data-dir data/ekidata
+python scripts/verify_sequence.py --data-dir data/ekidata --out docs/sequence_report.csv
+python scripts/verify_sequence.py --data-dir data/ekidata --no-fail --quiet
+```
+
+終了コードは 0=不一致なし / 1=不一致あり / 2=入力エラー（`--no-fail` で常に 0）。検出結果と分類は `wrong.md` に記録しています。
+
+**検出できないもの**: 路線の末端より外側の駅の欠落（比較の基準になる隣接エッジが `graph.json` 側に無いため）と、駅データ.jp 自体の誤り。
+
+### データの入手手順
+
+駅データ.jp の CSV は再取得できるためリポジトリには含めていません（`.gitignore` で `data/ekidata/` を除外）。
+
+1. [駅データ.jp](https://ekidata.jp/) の会員登録（無料）を行う
+2. 以下の 4 データを **CSV** でダウンロードする
+
+   | 種別 | ファイル名の例 |
+   |---|---|
+   | 事業者データ | `company20260409.csv` |
+   | 路線データ | `line20260618free.csv` |
+   | 駅データ | `station20260731free.csv` |
+   | 接続駅データ | `join20260618.csv` |
+
+3. `data/ekidata/` に置く（ファイル名は版の日付が入ったままでよい。スクリプトが `company*` `line*` `station*` `join*` で探し、複数あれば名前順で最新を使う）
+
+```powershell
+New-Item -ItemType Directory -Force data\ekidata
+# ダウンロードした4つの CSV を data\ekidata\ に移動する
+python scripts/verify_sequence.py --data-dir data/ekidata
+```
+
+文字コードは版によって変わりうるため、`utf-8-sig` → `utf-8` → `cp932` の順にフォールバックして読みます。
 
 ---
 
@@ -664,6 +754,7 @@ git push origin master:main   # 本番デプロイ（反映まで1〜2分）
 | 府県境界 | 国土数値情報 N03（行政区域） 国土交通省 |
 | 運賃表 | [JR西日本 2025-04-01 運賃改定プレスリリース](https://www.westjr.co.jp/press/article/items/240515_00_press_keihanshin_unchin.pdf)。地方交通線B表は [jr-group.jp](https://jr-group.jp/nishinihon-fare/)（二次資料）＋実売運賃との突合で検証 |
 | 実ダイヤ | [JRおでかけネット 駅時刻表](https://timetable.jr-odekake.net/)（[transit.ls8h.com API](https://api.transit.ls8h.com/) 経由） |
+| 駅順の検証（照合のみ） | [駅データ.jp](https://ekidata.jp/) 株式会社バリューアンドビジョン。`scripts/verify_sequence.py` の照合用で、アプリの配信データには含まれない |
 
 transit.ls8h.com は個人運営の無償・認証不要APIです。SLA も利用規約も明示されていないため、依存は `transit.py` に隔離しています。一次データ（GTFSフィード）のライセンスが最終ユーザーへのクレジット表示を求めているため、アプリのフッターに出典を明示しています。
 

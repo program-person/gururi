@@ -37,6 +37,10 @@ Thumbs.db
 # 国土数値情報の生データ（配布物はサイズが大きいためリポジトリに含めない）
 N02-*_GML/
 N03-*_GML/
+
+# 駅データ.jp の生CSV（検証スクリプト用。再取得できるのでリポジトリに含めない）
+# 入手手順は README「データ検証」を参照
+data/ekidata/
 # scripts/extract_jrw_routes.py がカレントに出す中間生成物
 # （アプリが使うのは frontend/public/jrw_routes.geojson）
 /jrw_routes.geojson
